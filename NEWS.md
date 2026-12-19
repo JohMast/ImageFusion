@@ -1,6 +1,6 @@
 # ImageFusion 0.1.0
 
-## No more GDAL dependency
+## Removed GDAL dependency
 
 * The C++ code no longer reads or writes files with GDAL. Rasters are read and written in R
   with 'terra' and passed to the C++ code in memory. The only system requirement left is
