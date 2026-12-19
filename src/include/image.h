@@ -5,7 +5,8 @@
 #include <iterator>
 #include <type_traits>
 
-#include <opencv2/opencv.hpp>
+#include <opencv2/core.hpp>
+#include <opencv2/imgproc.hpp>
 #include <boost/exception/error_info.hpp>
 
 #include "imagefusion.h"
@@ -15,7 +16,6 @@
 #include "fileformat.h"
 #include "geoinfo.h"
 
-class GDALDataset;
 
 namespace imagefusion {
 
@@ -833,7 +833,7 @@ public:
      *
      * @return pointer to the image on a GDAL dataset.
      */
-    GDALDataset const* asGDALDataset() const;
+    // (removed in the R package: GDAL-specific method)
 
 
     /**
@@ -1203,7 +1203,7 @@ public:
      *
      * @see GeoTransform::translateImage(), GeoTransform::translateProjection()
      */
-    Image warp(GeoInfo const& from, GeoInfo const& to, InterpMethod method = InterpMethod::bilinear) const;
+    // (removed in the R package: GDAL-specific method)
 
 
     /**
@@ -3128,7 +3128,7 @@ public:
 
 
     /// \copydoc ConstImage::asGDALDataset
-    GDALDataset* asGDALDataset();
+    // (removed in the R package: GDAL-specific method)
 
 
     /**

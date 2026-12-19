@@ -220,15 +220,8 @@ std::string outputImageFile(imagefusion::ConstImage const& img, imagefusion::Geo
 
     std::string outfilename = p;
     try {
+        // stored in memory and written by R with terra (see memio.h)
         img.write(outfilename, gi, f);
-
-        // test color table
-        imagefusion::GeoInfo test{outfilename};
-        bool ctOK = gi.compareColorTables(test);
-        if (!ctOK) {
-            gi.colorTable.clear();
-            gi.addTo(outfilename);
-        }
     }
     catch (imagefusion::runtime_error& e) {
         Rcpp::Rcout << e.what() << std::endl;

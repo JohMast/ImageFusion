@@ -1,3 +1,4 @@
-rm -f src/Makevars config.status config.log
-rm -rf autom4te.cache
-echo "Cleaning up!"
+#!/bin/sh
+rm -f src/Makevars configure.log autobrew
+rm -f src/*.o src/*/*.o src/*/*/*.o src/*.so src/*.dll
+rm -Rf .deps

@@ -4,7 +4,8 @@
 #include <string>
 #include <boost/exception/exception.hpp>
 #include <boost/icl/interval_set.hpp>
-#include <opencv2/opencv.hpp>
+#include <opencv2/core.hpp>
+#include <opencv2/imgproc.hpp>
 
 /** @file */
 

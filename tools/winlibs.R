@@ -1,37 +1,20 @@
-if(getRversion() < "4.0.0") {
-  stop("Your version of R is too old. This package requires R-4.0.0 or newer on Windows.")
-}
-VERSION <- "4.4.0"
-
-
-# For details see: https://github.com/rwinlib/gdal2
-# For details see: https://github.com/rwinlib/netcdf
-
-if(!file.exists("../windows/gdal3-3.4.1/include/gdal.h")){
-  download.file("https://github.com/rwinlib/gdal3/archive/v3.4.1.zip", "lib.zip", quiet = TRUE)
-  dir.create("../windows", showWarnings = FALSE)
-  unzip("lib.zip", exdir = "../windows")
-  unlink("lib.zip")
-}
-
-if(!file.exists("../windows/netcdf-4.4.1.1-dap/include/netcdf.h")){
-  download.file("https://github.com/rwinlib/netcdf/archive/v4.4.1.1-dap.zip", "lib.zip", quiet = TRUE)
-  dir.create("../windows", showWarnings = FALSE)
-  unzip("lib.zip", exdir = "../windows")
-  unlink("lib.zip")
-}
-
-
-# if(!file.exists("../windows/opencv-%s/include/opencv4/opencv2/opencv.hpp")){
-#   download.file("https://github.com/rwinlib/opencv/archive/v4.0.1.zip", "lib.zip", quiet = TRUE)
-#   dir.create("../windows", showWarnings = FALSE)
-#   unzip("lib.zip", exdir = "../windows")
-#   unlink("lib.zip")
-# }
-
-if(!file.exists(sprintf("../windows/opencv-%s/include/opencv4/opencv2/opencv.hpp", VERSION))){
-  download.file(sprintf("https://github.com/rwinlib/opencv/archive/v%s.zip", VERSION), "lib.zip", quiet = TRUE)
-  dir.create("../windows", showWarnings = FALSE)
-  unzip("lib.zip", exdir = "../windows")
-  unlink("lib.zip")
+# Downloads a static OpenCV build if Rtools does not provide one.
+# From the opencv R package by Jeroen Ooms (MIT license).
+if(!file.exists("../.deps/opencv/include/opencv4/opencv2/opencv.hpp")){
+  unlink("../.deps", recursive = TRUE)
+  url <- if(grepl("aarch", R.version$platform)){
+    "https://github.com/r-windows/bundles/releases/download/opencv-4.8.1/opencv-4.8.1-clang-aarch64.tar.xz"
+  } else if(grepl("clang", Sys.getenv('R_COMPILED_BY'))){
+    "https://github.com/r-windows/bundles/releases/download/opencv-4.8.1/opencv-4.8.1-clang-x86_64.tar.xz"
+  } else if(getRversion() >= "4.3") {
+    "https://github.com/r-windows/bundles/releases/download/opencv-4.8.1/opencv-4.8.1-ucrt-x86_64.tar.xz"
+  } else {
+    "https://github.com/rwinlib/opencv/archive/refs/tags/v4.8.1.tar.gz"
+  }
+  download.file(url, basename(url), quiet = TRUE)
+  dir.create("../.deps", showWarnings = FALSE)
+  untar(basename(url), exdir = "../.deps", tar = 'internal')
+  unlink(basename(url))
+  setwd("../.deps")
+  file.rename(list.files(), 'opencv')
 }

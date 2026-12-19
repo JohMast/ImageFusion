@@ -14,7 +14,7 @@
 #' @param data_range_min (Optional) When predicting pixel values ESTARFM can exceed the values that appear in the image. To prevent from writing invalid values (out of a known data range) you can set bounds. By default, the value range will be limited by the natural data range (e. g. -32767 for INT2S).
 #' @param data_range_max (Optional) When predicting pixel values ESTARFM can exceed the values that appear in the image. To prevent from writing invalid values (out of a known data range) you can set bounds. By default, the value range will be limited by the natural data range (e. g.  32767 for INT2S).
 #' @param MASKIMG_options (Optional) A string containing information for a mask image (8-bit, boolean, i. e. consists of 0 and 255). "For all input images the pixel values at the locations where the mask is 0 is replaced by the mean value." Example: \code{--mask-img=some_image.png}
-#' @param MASKRANGE_options (Optional) Specify one or more intervals for valid values. Locations with invalid values will be masked out. Ranges should be given in the format \code{'[<float>,<float>]'}, \code{'(<float>,<float>)'}, \code{'[<float>,<float>'} or \code{'<float>,<float>]'}. There are a couple of options:' \itemize{
+#' @param MASKRANGE_options (Optional) Specify one or more intervals for valid values. Locations with invalid values will be masked out. Ranges should be given in the format \code{'[<float>,<float>]'}, \code{'(<float>,<float>)'}, \code{'[<float>,<float>'} or \code{'<float>,<float>]'}. There are a couple of options:' \describe{
 ##'  \item{"--mask-valid-ranges"}{ Intervals which are marked as valid. Valid ranges can excluded from invalid ranges or vice versa, depending on the order of options.}
 ##'  \item{"--mask-invalid-ranges"}{ Intervals which are marked as invalid. Invalid intervals can be excluded from valid ranges or vice versa, depending on the order of options.}
 ##'  \item{"--mask-high-res-valid-ranges"}{ This is the same as --mask-valid-ranges, but is applied only for the high resolution images.}
@@ -34,7 +34,6 @@
 #' @references Zhu, X., Chen, J., Gao, F., Chen, X., & Masek, J. G. (2010). An enhanced spatial and temporal adaptive reflectance fusion model for complex heterogeneous regions. Remote Sensing of Environment, 114(11), 2610-2623.
 #' @return Nothing. Output files are written to disk. The Geoinformation for the output images is adopted from the first input pair images.
 #' @export
-#' @importFrom raster stack dataType
 #' @importFrom assertthat assert_that 
 #' @author Christof Kaufmann (C++)
 #' @author Johannes Mast (R)
@@ -42,7 +41,7 @@
 #' @examples 
 #' # Load required libraries
 #' library(ImageFusion)
-#' library(raster)
+#' library(terra)
 #' # Get filesnames of high resolution images
 #' landsat <- list.files(
 #'   system.file("landsat/filled",
@@ -101,21 +100,21 @@ estarfm_job <- function(input_filenames,input_resolutions,input_dates,pred_dates
   # TO DO: MAKE SURE THAT THE SPECIFIED IMAGE COORDINATES FIT INTO THE BOUNDING BOX
   # TO DO: ADD AN OPTION TO USE GEOCOORDINATES
   #Use the first image as a template #TO DO: MAY MAKE MORE SENSE TO USE THE FIRST LOW-ONLY IMAGE AS TEMPLATE
-  template <- raster::stack(input_filenames[1])
+  template <- .if_rast(input_filenames[1])
   #If a bbox was provided, check it for plausibility and pass it on 
   if(!missing(pred_area)){
     assert_that(
       length(pred_area)==4,
       class(pred_area)=="numeric",
-      pred_area[1]+pred_area[3]<=template@ncols,
-      pred_area[2]+pred_area[4]<=template@nrows
+      pred_area[1]+pred_area[3]<=terra::ncol(template),
+      pred_area[2]+pred_area[4]<=terra::nrow(template)
     )
     pred_area_c <- pred_area
     
   }else{
     print("No Prediction Area specified. Predicting entire extent of:")
-    print(template[[1]]@file@name)
-    pred_area_c <- c(0,0,template@ncols,template@nrows)
+    print(input_filenames[1])
+    pred_area_c <- c(0,0,terra::ncol(template),terra::nrow(template))
     #pred_area_c <- template@extent[c(1,3,2,4)]  #Geocoordinates
   }
 
@@ -174,7 +173,7 @@ estarfm_job <- function(input_filenames,input_resolutions,input_dates,pred_dates
     assert_that(class(number_classes)=="numeric")
     number_classes_c <- number_classes
   }else{
-    number_classes_c <- 64^(1/length(template@layers))
+    number_classes_c <- 64^(1/terra::nlyr(template))
   }
   
   
@@ -184,7 +183,7 @@ estarfm_job <- function(input_filenames,input_resolutions,input_dates,pred_dates
     assert_that(class(data_range_min)=="numeric")
     data_range_min_c <- data_range_min
   }else{
-    template_dataType <- dataType(template[[1]])
+    template_dataType <- .if_datatype(template)
     if(template_dataType=="INT1U"){data_range_min_c <- 0}
     if(template_dataType=="INT1S"){data_range_min_c <- -127}
     if(template_dataType=="INT2U"){data_range_min_c <- 0}
@@ -199,7 +198,7 @@ estarfm_job <- function(input_filenames,input_resolutions,input_dates,pred_dates
     assert_that(class(data_range_max)=="numeric")
     data_range_max_c <- data_range_max
   }else{
-    template_dataType <- dataType(template[[1]])
+    template_dataType <- .if_datatype(template)
     if(template_dataType=="INT1U"){data_range_max_c <- 255}
     if(template_dataType=="INT1S"){data_range_max_c <- 127}
     if(template_dataType=="INT2U"){data_range_max_c <- 65534}
@@ -227,6 +226,9 @@ estarfm_job <- function(input_filenames,input_resolutions,input_dates,pred_dates
   if(!missing(MASKIMG_options)){
     assert_that(class(MASKIMG_options)=="character")
     MASKIMG_options_c <- MASKIMG_options
+    # On Windows, file names in the option string usually contain backslashes, which the C++
+    # option parser would drop as escape characters. Windows accepts forward slashes.
+    if (.Platform$OS.type == "windows") MASKIMG_options_c <- .if_slashes(MASKIMG_options_c)
   }else{
     MASKIMG_options_c <- ""
   }

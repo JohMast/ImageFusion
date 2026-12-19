@@ -1,15 +1,11 @@
-VERSION = 0.0.3
+CXX_STD = CXX17
 
-PKG_CXXFLAGS= @PKG_CPPFLAGS@ -I../src/utils/helpers -Iinclude  -I../src/utils/imginterp  -I../inst/ghc @OPENCV_FLAG@ -D_DATA_PREFIX=/usr @OPENMP_FLAG@
-PKG_LIBS= @PKG_LIBS@ @PKG_LIBS_OPENCV@ -L/usr/include @OPENMP_FLAG@
-CXX_STD=CXX17
+PKG_CPPFLAGS = @cflags@ -Iinclude -Iutils/helpers -Iutils/imginterp
+PKG_CXXFLAGS = $(SHLIB_OPENMP_CXXFLAGS)
+PKG_LIBS = @libs@ $(SHLIB_OPENMP_CXXFLAGS)
 
-#########################
-SOURCES=execture_imagefusor_jobs.cpp execture_imginterp_job.cpp RcppExports.cpp utils/helpers/utils_common.cpp  utils/imginterp/customopts.cpp @SUBDIR_SOURCES@
-# Obtain the object files
-OBJECTS=$(SOURCES:.cpp=.o) 
-# Make the shared object
-all: $(SHLIB)
-# Provide recipe to remove all objects
-clean:
-	@rm -f $(OBJECTS)
+SOURCES = RcppExports.cpp execture_imagefusor_jobs.cpp execture_imginterp_job.cpp \
+	src/estarfm.cpp src/fileformat.cpp src/filesystem.cpp src/fitfc.cpp src/image.cpp \
+	src/memio.cpp src/optionparser.cpp src/starfm.cpp \
+	utils/helpers/utils_common.cpp utils/imginterp/customopts.cpp
+OBJECTS = $(SOURCES:.cpp=.o)

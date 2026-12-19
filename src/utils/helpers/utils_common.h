@@ -29,21 +29,6 @@ private:
     NullBuffer m_sb;
 };
 
-template<class Parse>
-inline imagefusion::GeoInfo
-parseGeoInfo(std::string imgArg, imagefusion::Rectangle predArea = {}) {
-    auto gi = imagefusion::GeoInfo{Parse::ImageFileName(imgArg), Parse::ImageLayers(imgArg), Parse::ImageCropRectangle(imgArg)};
-    if (gi.hasGeotransform()) {
-        // set to prediction area, since on of them is used for the output image
-        gi.geotrans.translateImage(predArea.x, predArea.y);
-        if (predArea.width != 0)
-            gi.size.width = predArea.width;
-        if (predArea.height != 0)
-            gi.size.height = predArea.height;
-    }
-    return gi;
-}
-
 template<typename T>
 void checkNumResTags(imagefusion::MultiResCollection<T> const& col, unsigned int numResTags, std::string const& resErrStr = "") {
     if (col.countResolutionTags() != numResTags) {
@@ -79,39 +64,6 @@ void checkMinImages(imagefusion::MultiResCollection<T> const& col, unsigned int 
     }
 }
 
-template<class Parse>
-inline std::pair<imagefusion::MultiResCollection<std::string>, imagefusion::MultiResCollection<imagefusion::GeoInfo>>
-parseImgsArgsAndGeoInfo(std::vector<std::string> const& args, unsigned int minImages, unsigned int numResTags, imagefusion::Rectangle const& predArea = {}, std::string resErrStr = "")
-{
-    imagefusion::MultiResCollection<std::string> imgArgs;
-    imagefusion::MultiResCollection<imagefusion::GeoInfo> gis;
-
-    for (auto& arg : args) {
-        std::string tag;
-        if (Parse::ImageHasTag(arg))
-                tag = Parse::ImageTag(arg);
-        int date = Parse::ImageDate(arg);
-        imgArgs.set(tag, date, arg);
-        gis.set(tag, date, parseGeoInfo<Parse>(arg, predArea));
-
-        // expand nodata and remove color table for color indexed images
-        bool colorTableIgnored = Parse::ImageIgnoreColorTable(arg);
-        imagefusion::GeoInfo& gi = gis.get(tag, date);
-        if (!colorTableIgnored && !gi.colorTable.empty()) {
-            if (gi.hasNodataValue())
-                gi.setNodataValue(gi.colorTable.at(gi.getNodataValue()).front());
-            gi.colorTable.clear();
-        }
-    }
-
-    checkNumResTags(imgArgs, numResTags, resErrStr);
-    checkMinImages(imgArgs, minImages);
-
-    return {std::move(imgArgs), std::move(gis)};
-}
-
-
-// returns {highTag, lowTag
 template<typename elem_type>
 inline std::pair<std::string, std::string> getTags(imagefusion::MultiResCollection<elem_type> const& mri) {
     auto resTags = mri.getResolutionTags();

@@ -3,16 +3,12 @@
 #include <type_traits>
 #include <sstream>
 
-#include "../../include/filesystem.h"
 
-#include <gdal.h>
-#include <gdal_priv.h>
-#include <gdalwarper.h>
-#include <gdal_utils.h>
-#include <cpl_string.h>
 
 #include "image.h"
 #include "geoinfo.h"
+#include "memio.h"
+#include "filesystem.h"
 #include <Rcpp.h>
 namespace {
 
@@ -30,49 +26,15 @@ imagefusion::Image merge_impl(std::vector<Imgtype> const& images) {
 }
 
 
-std::string getGDALMemOptionString(imagefusion::ConstImage const& i) {
-    char szPtrValue[128] = { '\0' };
-    int nRet = CPLPrintPointer(szPtrValue,
-                               reinterpret_cast<void*>(const_cast<uchar*>(i.cvMat().ptr())),
-                               sizeof(szPtrValue));
-    szPtrValue[nRet] = 0;
-
-    std::ostringstream ss;
-    ss << "MEM:::DATAPOINTER=" << szPtrValue
-       << ",PIXELS="           << i.width()
-       << ",LINES="            << i.height()
-       << ",BANDS="            << i.channels()
-       << ",DATATYPE="         << GDALGetDataTypeName(toGDALDepth(i.type()))
-       << ",PIXELOFFSET="      << i.cvMat().elemSize()
-       << ",LINEOFFSET="       << i.cvMat().ptr(1) - i.cvMat().ptr(0)
-       << ",BANDOFFSET="       << i.cvMat().elemSize1();
-    return ss.str();
-}
-
 } /* anonymous namespace */
 
 namespace imagefusion {
 
 // Implementation
 
-GDALDataset const* ConstImage::asGDALDataset() const {
-    // This reads the OpenCV Mat as GDAL Dataset. See ConstImage::write for more info!
-    std::string optStr = getGDALMemOptionString(*this);
-    return (GDALDataset*) GDALOpen(optStr.c_str(), GA_ReadOnly);
-}
-
-
-GDALDataset* Image::asGDALDataset() {
-    // This reads the OpenCV Mat as GDAL Dataset. See ConstImage::write for more info!
-    std::string optStr = getGDALMemOptionString(*this);
-    return (GDALDataset*) GDALOpen(optStr.c_str(), GA_Update);
-}
-
-
 void ConstImage::write(std::string const& filename, GeoInfo const& gi, FileFormat format) const {
-    GDALAllRegister();
+    // Files are not written here. The image is stored in memory and written by R with terra.
     if (format == FileFormat::unsupported) {
-        // std::filesystem::path p = filename;
         std::string ext = imagefusion::filesystem::extension(filename);
         format = FileFormat::fromFileExtension(ext);
         if (format == FileFormat::unsupported) {
@@ -81,130 +43,42 @@ void ConstImage::write(std::string const& filename, GeoInfo const& gi, FileForma
                     << boost::errinfo_file_name(filename);
         }
     }
-
-    try {
-        if (format == FileFormat("GTiff"))
-            write(filename, to_string(format), {std::make_pair<std::string,std::string>("COMPRESS", "LZW")}, gi);
-        else
-            write(filename, to_string(format), {}, gi);
-    }
-    catch(boost::exception& ex) {
-        ex << errinfo_file_format(to_string(format));
-        throw;
-    }
+    write(filename, to_string(format), {}, gi);
 }
 
 
-void ConstImage::write(std::string const& filename, std::string const& driverName, std::vector<std::pair<std::string,std::string>> const& options_vec, GeoInfo const& gi) const {
-    GDALDriver* driver = GetGDALDriverManager()->GetDriverByName(driverName.c_str());
-    if (!driver) {
-        IF_THROW_EXCEPTION(file_format_error("GDAL driver for image file format " + driverName + " not available! "
-                                             "Maybe you have to recompile GDAL with more dependencies."))
-                << boost::errinfo_file_name(filename);
+void ConstImage::write(std::string const& filename, std::string const& /*driverName*/, std::vector<std::pair<std::string,std::string>> const& /*options_vec*/, GeoInfo const& gi) const {
+    memio::Meta m;
+    if (gi.hasNodataValue()) {
+        m.nodata = gi.getNodataValue();
+        m.hasNodata = true;
     }
-
-    // To write as png or jpg, we need to use CreateCopy method, from a memory ("MEM") Dataset:
-    // https://gis.stackexchange.com/questions/134000/gdal-api-cant-save-image-in-some-formats
-    // To avoid making an additional copy, we use the memory of the OpenCV Mat for the GDAL Dataset.
-    // For that we need to convert some options (like pointer to image memory) to a string and use it as filename:
-    // https://gis.stackexchange.com/questions/196048/how-to-reuse-memory-pointer-of-gdal-memory-driver
-    // https://lists.osgeo.org/pipermail/gdal-dev/2016-June/044556.html
-    GDALDataset* poSrcDS = const_cast<GDALDataset*>(asGDALDataset());
-
-    // add GeoInfo first time (important for color table)
-    gi.addTo(poSrcDS);
-
-    // write to file
-    char **options = nullptr;
-    for (auto const& p : options_vec)
-        options = CSLSetNameValue(options, p.first.c_str(), p.second.c_str());
-    GDALDataset* poDstDS = driver->CreateCopy(filename.c_str(), poSrcDS, FALSE, options, nullptr, nullptr);
-
-    // add GeoInfo second time (important for custom metadata domains)
-    gi.addTo(poDstDS);
-    bool shouldHaveWrittenColorTable = !gi.colorTable.empty() && type() == Type::uint8x1;
-
-    GDALClose(poSrcDS);
-    if (options)
-        CSLDestroy(options);
-    if (!poDstDS) {
-        IF_THROW_EXCEPTION(runtime_error("Could not create the output file " + filename + " with driver " + driverName +
-                                         " (" + FileFormat(driverName).longName() + ") and type " + to_string(type()) + "."))
-                << errinfo_file_format(driverName)
-                << errinfo_image_type(type())
-                << boost::errinfo_file_name(filename);
-    }
-    GDALClose(poDstDS);
-
-    // check for changed color table and warn
-    if (shouldHaveWrittenColorTable) {
-        GeoInfo test{filename};
-        gi.compareColorTables(test, false);
-    }
+    memio::storeOutput(filename, *this, m, gi.filename);
 }
 
 
 void Image::read(std::string const& filename,
                  std::vector<int> channels /* {} means all channels */,
                  Rectangle r /* {0, 0, 0, 0} means whole image */,
-                 bool flipH, bool flipV, bool ignoreColorTable, InterpMethod interp)
+                 bool flipH, bool flipV, bool /*ignoreColorTable*/, InterpMethod /*interp*/)
 {
-    GDALAllRegister();
+    // The image comes from the in-memory registry (loaded with terra), not from GDAL.
+    // memio::image returns a copy that we own (registry images are copied, others freshly loaded)
+    Image src = memio::image(filename);
+    unsigned int rastercount = src.channels();
 
-    // open file
-    FileFormat format = FileFormat::fromFile(filename);
-    if (format == FileFormat::unsupported)
-        IF_THROW_EXCEPTION(runtime_error("Could not open image '" + filename + "' with GDAL to read the image. "
-                                         "Either the file does not exist or GDAL could not find an appropriate driver to read the image."))
-                << boost::errinfo_file_name(filename);
-
-    // open dataset
-    GeoInfo gi{filename};
-    unsigned int rastercount = gi.channels;
-    GDALDataset* gdal_img = nullptr;
-    if (gi.hasSubdatasets()) {
-        gdal_img = gi.openVrtGdalDataset(channels, interp);
-        rastercount = gdal_img->GetRasterCount();
-
-        GeoInfo gi_sub;
-        gi_sub.readFrom(gdal_img);
-        if (gi_sub.baseType == Type::invalid) {
-            std::string types;
-            for (unsigned int i = 1; i <= rastercount; ++i) {
-                GDALDataType gdal_type = gdal_img->GetRasterBand(i)->GetRasterDataType();
-                types += to_string(toBaseType(gdal_type)) + ", ";
-            }
-            types.pop_back(); types.pop_back();
-            GDALClose(gdal_img);
-            IF_THROW_EXCEPTION(image_type_error("The selected subdatasets have different data types: " + types + ". Cannot import image with different types."));
-        }
-
-        channels.clear(); // to get all channels in virtual dataset
+    // check acquired channels
+    for (int c : channels) {
+        if (c >= static_cast<int>(rastercount) || c < 0)
+            IF_THROW_EXCEPTION(image_type_error("You acquired a channel (" + std::to_string(c)
+                                                + ") that does not exist. The image only has "
+                                                + std::to_string(rastercount) + " channels."))
+                    << boost::errinfo_file_name(filename);
     }
-    else {
-        // check acquired channels
-        if (!channels.empty()) {
-            for (int& c : channels) { // in GDAL channels are called bands and are 1 based
-                if (c >= static_cast<int>(rastercount) || c < 0)
-                    IF_THROW_EXCEPTION(image_type_error("You acquired a channel (" + std::to_string(c)
-                                                        + ") that does not exist. The image only has "
-                                                        + std::to_string(rastercount) + " channels."))
-                            << boost::errinfo_file_name(filename);
-                ++c;
-            }
-            rastercount = channels.size();
-        }
-
-        gdal_img = (GDALDataset*) GDALOpen(filename.c_str(), GA_ReadOnly);
-    }
-
-    if (!gdal_img)
-        IF_THROW_EXCEPTION(file_format_error("Could not open image " + filename + " for unknown reasons. This might be a bug."))
-                << boost::errinfo_file_name(filename);
 
     // check acquired region
-    int cols = gdal_img->GetRasterXSize();
-    int rows = gdal_img->GetRasterYSize();
+    int cols = src.width();
+    int rows = src.height();
 
     if (r.width == 0)
         r.width = cols - r.x;
@@ -221,123 +95,21 @@ void Image::read(std::string const& filename,
                 << boost::errinfo_file_name(filename);
     }
 
-    // create image memory
-    GDALDataType gdal_type = gdal_img->GetRasterBand(1)->GetRasterDataType();
-    int cv_type = CV_MAKETYPE(toCVType(toBaseType(gdal_type)), rastercount);
-    img.create(r.height, r.width, cv_type);
-
-    // read
-    uint8_t* pData = img.ptr();
-    if (flipH)
-        pData += (r.width - 1) * img.elemSize();
-    if (flipV)
-        pData += (r.height - 1) * (img.ptr(1) - img.ptr(0));
-
-    auto ret = gdal_img->RasterIO(
-                GF_Read,
-                r.x, /* nXOff */
-                r.y, /* nYOff */
-                r.width, /* nXSize */
-                r.height, /* nYSize */
-                pData,  /* pData */
-                r.width, /* nBufXSize */
-                r.height,  /* nBufYSize */
-                gdal_type, /* eBufType */
-                rastercount, /* nBandCount */
-                channels.empty() ? nullptr : channels.data(), /* panBandMap, nullptr means all bands */
-                img.elemSize() * (flipH ? -1 : 1),  /* nPixelSpace, how many bytes to the next value of the same channel*/
-                (img.ptr(1) - img.ptr(0)) * (flipV ? -1 : 1),  /* nLineSpace */
-                img.elemSize1()  /* nBandSpace */
-//                NULL  /* psExtraArg */
-    );
-    if (ret == CE_Failure) {
-        GDALClose(gdal_img);
-        IF_THROW_EXCEPTION(runtime_error("Could not read from image " + filename +
-                                         " of type " + to_string(type()) + "."))
-                << errinfo_image_type(type())
-                << boost::errinfo_file_name(filename);
+    bool fullRegion = r.x == 0 && r.y == 0 && r.width == cols && r.height == rows;
+    cv::Mat roi = src.cvMat()(cv::Rect(r.x, r.y, r.width, r.height));
+    if (channels.empty())
+        img = fullRegion ? src.cvMat() : roi.clone();
+    else {
+        std::vector<cv::Mat> planes;
+        cv::split(roi, planes);
+        std::vector<cv::Mat> selected;
+        for (int c : channels)
+            selected.push_back(planes.at(c));
+        cv::merge(selected, img);
     }
 
-
-    // check for color table (indexed colors) and replace image with converted colors image
-    GDALColorTable* ct = gdal_img->GetRasterBand(1)->GetColorTable();
-    if (ct && !ignoreColorTable) {
-        if (ct->GetPaletteInterpretation() == GPI_CMYK || ct->GetPaletteInterpretation() == GPI_HLS || (ct->GetPaletteInterpretation() == GPI_RGB && rastercount > 1))
-            IF_THROW_EXCEPTION(file_format_error("Color indexed images with RGB interpretation are only supported for single-index images. CMYK and HLS are not supported at all."))
-                    << boost::errinfo_file_name(filename);
-        if (gdal_type != GDT_Byte)
-            IF_THROW_EXCEPTION(file_format_error("This is a color indexed image, which is not of type uint8 (or GDT_Byte). I did not know this is possible. Please help me to fix this!"))
-                    << boost::errinfo_file_name(filename);
-
-        bool isGray = true;
-        bool hasAlpha = false;
-        int ctsize = ct->GetColorEntryCount();
-        if (ct->GetPaletteInterpretation() == GPI_RGB) {
-            // test only the occuring colors to check for the number of required target channels
-            for (int y = 0; y < r.height && (isGray || !hasAlpha); ++y) {
-                for (int x = 0; x < r.width && (isGray || !hasAlpha); ++x) {
-                    int i = at<uint8_t>(x, y, 0);
-                    if (i >= ctsize)
-                        continue;
-                    GDALColorEntry const* ce = ct->GetColorEntry(i);
-                    if (ce->c1 > 255 || ce->c2 > 255 || ce->c3 > 255 || ce->c4 > 255)
-                        IF_THROW_EXCEPTION(file_format_error("The color index has values that do not fit into 8 bit. I did not know this is possible. Please help me to fix this!"))
-                                << boost::errinfo_file_name(filename);
-                    if (ce->c1 != ce->c2 || ce->c2 != ce->c3)
-                        isGray = false;
-                    if (ce->c4 != 255)
-                        hasAlpha = true;
-                }
-            }
-        }
-        int targetChannels = isGray ? 1 : 3;
-        if (hasAlpha)
-            ++targetChannels;
-
-        if (ct->GetPaletteInterpretation() == GPI_RGB) {
-            Rcpp::Rcout << "Note, interpreted the RGBA color table of " << filename << " as "
-                      << (isGray ? "Gray scale (since all used entries are gray) " : "RGB (since there are non-gray colors) ")
-                      << (hasAlpha ? "with Alpha channel (since the alpha values vary)." : "without Alpha channel (since the alpha values are all 255).")
-                      << " This results in " << targetChannels << " channel(s) in the converted image." << std::endl;
-        }
-
-        cv_type = CV_MAKETYPE(toCVType(Type::uint8), targetChannels);
-
-        cv::Mat indexed = img;
-//        Rcpp::Rcout << "indexed:\n" << img << std::endl;
-        img.create(r.height, r.width, cv_type);
-        GDALColorEntry black{0, 0, 0, 255};
-        for (int y = 0; y < r.height; ++y) {
-            for (int x = 0; x < r.width; ++x) {
-                int i = indexed.at<uint8_t>(/*cv order*/ y, x);
-                GDALColorEntry const* ce;
-                if (i >= ctsize) {
-                    Rcpp::Rcout << "WARNING: Cannot convert the indexed values at (" << x << ", " << y << "), because it is too large: "
-                              << i << " >= " << ctsize << " = table size. (Maybe you read out of bounds?) Using black instead." << std::endl;
-                    ce = &black;
-                }
-                else
-                    ce = ct->GetColorEntry(i);
-
-                switch(targetChannels) {
-                case 4:
-                    at<uint8_t>(x, y, 3) = cv::saturate_cast<uint8_t>(ce->c4);
-                case 3:
-                    at<uint8_t>(x, y, 2) = cv::saturate_cast<uint8_t>(ce->c3);
-                    at<uint8_t>(x, y, 1) = cv::saturate_cast<uint8_t>(ce->c2);
-                    at<uint8_t>(x, y, 0) = cv::saturate_cast<uint8_t>(ce->c1);
-                    break;
-                case 2:
-                    at<uint8_t>(x, y, 1) = cv::saturate_cast<uint8_t>(ce->c4); // gray-alpha
-                case 1:
-                    at<uint8_t>(x, y, 0) = cv::saturate_cast<uint8_t>(ce->c1);
-                }
-            }
-        }
-//        Rcpp::Rcout << "converted:\n" << img << std::endl;
-    }
-
-    GDALClose(gdal_img);
+    if (flipH || flipV)
+        cv::flip(img, img, flipH && flipV ? -1 : (flipH ? 1 : 0));
 }
 
 
@@ -535,179 +307,6 @@ Image ConstImage::clone(Coordinate const& topleft, Size s) const {
 //    return cropped;
 }
 
-
-Image ConstImage::warp(GeoInfo const& from, GeoInfo const& to, InterpMethod method) const {
-    if (!from.hasGeotransform() || !to.hasGeotransform())
-        IF_THROW_EXCEPTION(invalid_argument_error("For warping you need to specify from which projection system to which should be warped. "
-                                                  "One of your arguments does not specify any geotransformation (GCPs are currently ignored)."));
-
-    GDALDataset* poSrcDS = const_cast<GDALDataset*>(asGDALDataset());
-    from.addTo(poSrcDS);
-
-    Size sz = to.size;
-    if (sz.width <= 0 || sz.height <= 0) {
-        // estimate output size from source
-
-        char* projStr;
-        to.geotransSRS.exportToWkt(&projStr);
-        if (std::strlen(projStr) <= 0)
-            IF_THROW_EXCEPTION(logic_error("no reference system"));
-
-        GDALTransformerFunc pfnTransformer = GDALGenImgProjTransform;
-        void* pTransformArg = GDALCreateGenImgProjTransformer(poSrcDS,
-                                                              poSrcDS->GetProjectionRef(),
-                                                              nullptr,
-                                                              projStr,
-                                                              FALSE, 0.0, 1);
-
-        double geoTransformOut[6];
-        int widthOut;
-        int heightOut;
-        double extentsOut[4]; // xmin, ymin, xmax, ymax in projection space
-#ifdef DEBUG
-        CPLErr eErr =
-#endif
-                GDALSuggestedWarpOutput2(poSrcDS,
-                                         pfnTransformer,
-                                         pTransformArg,
-                                         geoTransformOut,
-                                         &widthOut,
-                                         &heightOut,
-                                         extentsOut,
-                                         0);
-        GDALDestroyGenImgProjTransformer(pTransformArg);
-        CPLFree(projStr);
-        CPLAssert(eErr == CE_None);
-
-//        Rcpp::Rcout << "suggested... width: " << widthOut << ", height: " << heightOut
-//                  << ", extents: (" << extentsOut[0] << ", " << extentsOut[1] << "), (" << extentsOut[2] << ", " << extentsOut[3] << ")" << std::endl;
-
-        Coordinate c1 = to.geotrans.projToImg({extentsOut[0], extentsOut[1]});
-        Coordinate c2 = to.geotrans.projToImg({extentsOut[2], extentsOut[3]});
-        sz.width  = static_cast<int>(std::ceil(std::max(c1.x, c2.x)));
-        sz.height = static_cast<int>(std::ceil(std::max(c1.y, c2.y)));
-    }
-
-    Image warped{sz, type()};
-    GDALDataset* poDstDS = warped.asGDALDataset();
-    to.addTo(poDstDS);
-
-    // Setup warp options.
-    GDALWarpOptions *psWarpOptions = GDALCreateWarpOptions();
-    if (method == InterpMethod::nearest)
-        psWarpOptions->eResampleAlg = GRA_NearestNeighbour; // for data images
-    else if (method == InterpMethod::bilinear)
-        psWarpOptions->eResampleAlg = GRA_Bilinear;
-    else if (method == InterpMethod::cubic)
-        psWarpOptions->eResampleAlg = GRA_Cubic;
-    else // method == InterpMethod::cubicspline
-        psWarpOptions->eResampleAlg = GRA_CubicSpline;
-
-    psWarpOptions->hSrcDS = poSrcDS;
-    psWarpOptions->hDstDS = poDstDS;
-    psWarpOptions->nBandCount = channels(); // required for nodata values
-    psWarpOptions->panSrcBands = (int*) CPLMalloc(sizeof(int) * psWarpOptions->nBandCount);
-    psWarpOptions->panDstBands = (int*) CPLMalloc(sizeof(int) * psWarpOptions->nBandCount);
-    for (unsigned int i = 0; i < channels(); ++i) {
-        psWarpOptions->panSrcBands[i] = i + 1;
-        psWarpOptions->panDstBands[i] = i + 1;
-    }
-
-    // nodata values
-    if (from.hasNodataValue()) {
-        psWarpOptions->padfSrcNoDataReal = (double*) CPLMalloc(channels() * sizeof(double));
-        psWarpOptions->padfSrcNoDataImag = (double*) CPLMalloc(channels() * sizeof(double));
-        psWarpOptions->padfDstNoDataReal = (double*) CPLMalloc(channels() * sizeof(double));
-        psWarpOptions->padfDstNoDataImag = (double*) CPLMalloc(channels() * sizeof(double));
-        for (unsigned int i = 0; i < channels(); ++i) {
-            int hasNodataVal;
-            double nodataVal = poSrcDS->GetRasterBand(i+1)->GetNoDataValue(&hasNodataVal);
-            psWarpOptions->padfSrcNoDataReal[i] = nodataVal;
-            psWarpOptions->padfSrcNoDataImag[i] = 0;
-
-            if (to.hasNodataValue())
-                nodataVal = poDstDS->GetRasterBand(i+1)->GetNoDataValue(&hasNodataVal);
-            psWarpOptions->padfDstNoDataReal[i] = nodataVal;
-            psWarpOptions->padfDstNoDataImag[i] = 0;
-        }
-    }
-
-    psWarpOptions->papszWarpOptions = nullptr;
-    if (channels() == 1)
-        psWarpOptions->papszWarpOptions = CSLSetNameValue(psWarpOptions->papszWarpOptions, "UNIFIED_SRC_NODATA", "YES" ); // otherwise no data points will be replaced by the nearest valid neighbor
-
-    psWarpOptions->papszWarpOptions = CSLSetNameValue(psWarpOptions->papszWarpOptions, "INIT_DEST",    "NO_DATA");
-    psWarpOptions->papszWarpOptions = CSLSetNameValue(psWarpOptions->papszWarpOptions, "SAMPLE_STEPS", "32"); // increase precision to some 2^x number
-
-    // workaround for a bug in GDAL, which sets the scale factor for an identity warp to 0.5 instead of 1 and then uses anti-aliasing
-    if (from.geotransSRS.IsSame(&to.geotransSRS) &&
-        from.geotrans.XToX == to.geotrans.XToX &&
-        from.geotrans.YToY == to.geotrans.YToY &&
-        from.geotrans.XToY == to.geotrans.XToY &&
-        from.geotrans.YToX == to.geotrans.YToX)
-    {
-        psWarpOptions->papszWarpOptions = CSLSetNameValue(psWarpOptions->papszWarpOptions, "XSCALE", "1");
-        psWarpOptions->papszWarpOptions = CSLSetNameValue(psWarpOptions->papszWarpOptions, "YSCALE", "1");
-    }
-
-
-    // Establish reprojection transformer.
-    char** papszTO = nullptr;
-    papszTO = CSLSetNameValue(papszTO, "STRIP_VERT_CS", "YES");
-    psWarpOptions->pTransformerArg = GDALCreateGenImgProjTransformer2(poSrcDS, poDstDS, papszTO);
-    psWarpOptions->pfnTransformer = GDALGenImgProjTransform;
-
-    // Initialize and execute the warp operation.
-    GDALWarpOperation oOperation;
-    oOperation.Initialize(psWarpOptions);
-    oOperation.ChunkAndWarpImage(0, 0, sz.width, sz.height);
-    GDALClose(poDstDS);
-    GDALClose(poSrcDS);
-
-    // workaround for a bug in GDAL, which uses the nearest valid neighbor, even if the nearest neighbor is invalid. This happens only if not using nearest neighbor interpolation and UNIFIED_SRC_NODATA is set to NO, i. e. for multi-channel images
-    if (channels() > 1 && method != InterpMethod::nearest && from.hasNodataValue()) {
-        // make mask from source nodata values
-        std::vector<Interval> nodataValIntervals;
-        std::vector<double> nodataVals;
-        for (unsigned int i = 0; i < channels(); ++i) {
-            double d = from.getNodataValue(i);
-            nodataVals.push_back(d);
-            nodataValIntervals.push_back(Interval::closed(d, d));
-        }
-        Image mask = createMultiChannelMaskFromRange(nodataValIntervals);
-
-        // warp source nodata mask with nearest neighbor interpolation
-        Image warpedMask{sz, mask.type()};
-        GDALDataset* poSrcMaskDS = const_cast<GDALDataset*>(mask.asGDALDataset());
-        GDALDataset* poDstMaskDS = warpedMask.asGDALDataset();
-        from.addTo(poSrcMaskDS);
-        to.addTo(poDstMaskDS);
-
-        psWarpOptions->eResampleAlg = GRA_NearestNeighbour;
-        psWarpOptions->hSrcDS = poSrcMaskDS;
-        psWarpOptions->hDstDS = poDstMaskDS;
-        for (unsigned int i = 0; i < channels(); ++i) {
-            psWarpOptions->padfSrcNoDataReal[i] = std::numeric_limits<double>::quiet_NaN();;
-            psWarpOptions->padfDstNoDataReal[i] = std::numeric_limits<double>::quiet_NaN();;
-        }
-        oOperation.Initialize(psWarpOptions);
-        oOperation.ChunkAndWarpImage(0, 0, sz.width, sz.height);
-
-        GDALClose(poDstMaskDS);
-        GDALClose(poSrcMaskDS);
-
-        // set dst nodata values
-        if (to.hasNodataValue())
-            for (unsigned int i = 0; i < channels(); ++i)
-                nodataVals.at(i) = to.getNodataValue(i);
-        warped.set(nodataVals, warpedMask);
-    }
-
-    GDALDestroyGenImgProjTransformer(psWarpOptions->pTransformerArg);
-    GDALDestroyWarpOptions(psWarpOptions);
-
-    return warped;
-}
 
 std::vector<Image> ConstImage::split(std::vector<unsigned int> chans) const {
     std::vector<cv::Mat> cvImages;

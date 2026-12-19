@@ -32,16 +32,40 @@ So far, the following algorithms are implemented:
 
 ## Installation
 
-The package can be installed from GitHub :
+The package can be installed from GitHub:
 
 ```r
-devtools::install_github("JohMast/ImageFusion")
+remotes::install_github("JohMast/ImageFusion")
 ```
 
-ImageFusion is supported for and tested on Windows and Linux operating systems. Running ImageFusion on macOS is also possible, but may suffer from decreased performance and require additional work to install required dependencies.
+ImageFusion needs the OpenCV library (only its core and imgproc modules). It no longer needs
+GDAL or PROJ: raster files are read and written in R with [terra](https://rspatial.org/).
 
+* **Windows:** nothing to install; OpenCV comes with Rtools (R >= 4.2).
+* **macOS:** `brew install opencv`
+* **Debian / Ubuntu:** `sudo apt install libopencv-dev`
+* **Fedora / RHEL:** `sudo dnf install opencv-devel`
 
 ## Usage
+
+### With SpatRaster objects
+
+`starfm()`, `estarfm()`, `fitfc()` and `imginterp()` take 'terra' SpatRasters (or file names)
+and return SpatRasters, without writing anything to disk:
+
+```r
+library(ImageFusion)
+library(terra)
+pred <- estarfm(high = list(landsat_68, landsat_77),    # SpatRasters or file names
+                low = modis_68_to_77,                   # list, one per date
+                high_dates = c(68, 77), low_dates = 68:77,
+                pred_dates = c(72, 74))
+plot(pred[["72"]])
+```
+
+They accept the same options as the `*_job()` functions described below.
+
+### With files
 
 
 ### Jobs

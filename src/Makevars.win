@@ -1,53 +1,40 @@
-VERSION = 0.0.3
-OPENCVVERSION = 4.4.0
-TARGET = lib$(subst gcc,,$(COMPILED_BY))$(R_ARCH)
-RWINLIB = ../windows/opencv-$(OPENCVVERSION)
-RWINLIB_GDAL = ../windows/gdal3-3.4.1
-RWINLIB_BOOST= ../windows/boost_1_55_0/boost
 CXX_STD = CXX17
 
-PKG_CPPFLAGS = -I$(RWINLIB_GDAL)/include \
-               -I$(RWINLIB)/include/opencv4 \
-               -Iinclude \
-               -I../src/utils/helpers \
-               -I../src/utils/imginterp \
-               -DCURL_STATICLIB -DR_PACKAGE 
-               
+# Use OpenCV from Rtools if available (R >= 4.2), otherwise download a static build.
+# Adapted from the 'opencv' R package by Jeroen Ooms (MIT license).
+PKG_CONFIG_NAME = opencv4
+PKG_CONFIG ?= $(BINPREF)pkg-config
+OPENCV_LIBS := $(shell $(PKG_CONFIG) --libs $(PKG_CONFIG_NAME) 2>/dev/null)
+
+ifneq ($(findstring opencv_core,$(OPENCV_LIBS)),)
+$(info using $(PKG_CONFIG_NAME) from Rtools)
+OPENCV_CFLAGS := $(shell $(PKG_CONFIG) --cflags $(PKG_CONFIG_NAME))
+else
+RWINLIB = ../.deps/opencv
+OPENCV_CFLAGS = -I$(RWINLIB)/include/opencv4
+OLDLIBDIR = lib${subst gcc,,${COMPILED_BY}}${R_ARCH}
+OPENCV_LIBS = \
+	-L$(RWINLIB)/$(OLDLIBDIR) \
+	-L$(RWINLIB)/lib \
+	-lopencv_ml481 -lopencv_objdetect481 -lopencv_photo481 -lopencv_stitching481 -lopencv_wechat_qrcode481 -lopencv_dnn481 \
+	-lopencv_video481 -lopencv_calib3d481 -lopencv_xfeatures2d481 -lopencv_features2d481 -lopencv_highgui481 -lopencv_flann481 \
+	-lopencv_videoio481 -lopencv_imgcodecs481 -lopencv_imgproc481 -lopencv_core481 -llibopenjp2 -lquirc \
+	-ljpeg -lwebp -lsharpyuv -lpng -lz -ltiff -lpthread -lgdi32 -lole32 -lopengl32 -lcomdlg32 -lOleAut32 -luuid
+endif
+
+PKG_CPPFLAGS = $(OPENCV_CFLAGS) -Iinclude -Iutils/helpers -Iutils/imginterp
 PKG_CXXFLAGS = $(SHLIB_OPENMP_CXXFLAGS)
+PKG_LIBS = $(OPENCV_LIBS) $(SHLIB_OPENMP_CXXFLAGS)
 
-PKG_LIBS = -lstdc++fs -L$(RWINLIB_GDAL)/lib$(R_ARCH) \
-	-lgdal -lsqlite3 -lspatialite -lproj -lgeos_c -lgeos  \
-	-ljson-c -lnetcdf -lmariadbclient -lpq -lpgport -lpgcommon \
-	-lwebp -lcurl -lssh2 -lssl \
-	-lhdf5_hl -lhdf5 -lexpat -lfreexl -lcfitsio \
-	-lmfhdf -lhdf -lxdr -lpcre \
-	-lopenjp2 -ljasper -lpng -ljpeg -ltiff -lgeotiff -lgif -lxml2 -llzma -lz -lzstd \
-	-lodbc32 -lodbccp32 -liconv -lpsapi -lwldap32 -lsecur32 -lgdi32 -lnormaliz \
-	-lcrypto -lcrypt32 -lws2_32 -lshlwapi -lbcrypt \
-	-L$(RWINLIB)/$(TARGET) \
-	-L$(RWINLIB)/lib$(R_ARCH)-ucrt \
-	-lopencv_imgproc -lopencv_core -ltbb \
-	-ljpeg -lwebp -lpng -lz -ltiff \
-	-lcomctl32 -lgdi32 -lole32 -lws2_32 -lavifil32 -lavicap32 -lwinmm -lmsvfw32 \
-	-lopengl32 -lglu32 -lcomdlg32 -lOleAut32 -luuid \
-	$(LAPACK_LIBS) $(BLAS_LIBS) $(FLIBS) $(SHLIB_OPENMP_CXXFLAGS) 
+SOURCES = RcppExports.cpp execture_imagefusor_jobs.cpp execture_imginterp_job.cpp \
+	src/estarfm.cpp src/fileformat.cpp src/filesystem.cpp src/fitfc.cpp src/image.cpp \
+	src/memio.cpp src/optionparser.cpp src/starfm.cpp \
+	utils/helpers/utils_common.cpp utils/imginterp/customopts.cpp
+OBJECTS = $(SOURCES:.cpp=.o)
 
-all: clean winlibs
+all: $(SHLIB)
 
-winlibs:
-	mkdir -p ../inst
-	"${R_HOME}/bin${R_ARCH_BIN}/Rscript.exe" --vanilla "../tools/winlibs.R"
-	cp -r $(RWINLIB_GDAL)/share/gdal ../inst/
-	cp -r $(RWINLIB_GDAL)/share/proj ../inst/
+$(OBJECTS): | $(RWINLIB)
+
+$(RWINLIB):
 	"${R_HOME}/bin${R_ARCH_BIN}/Rscript.exe" "../tools/winlibs.R"
-	cp -r $(RWINLIB)/share ../inst/
-
-clean:
-	rm -f $(SHLIB) $(OBJECTS)
-	
-.PHONY: all winlibs clean
-
-
-CPPFILES = $(wildcard *.cpp src/*.cpp utils/helpers/*common.cpp  utils/imginterp/customopts.cpp )
-SOURCES = $(CPPFILES)
-OBJECTS = $(CPPFILES:.cpp=.o)
