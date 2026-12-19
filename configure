@@ -1,6 +1,7 @@
 #!/bin/sh
 # Anticonf script for ImageFusion: find OpenCV (core and imgproc are used).
-# Adapted from the configure script of the 'opencv' R package by Jeroen Ooms (MIT license).
+# Adapted from the configure script of the 'opencv' R package by Jeroen Ooms (MIT license),
+# without its download of a prebuilt OpenCV on macOS.
 PKG_CONFIG_NAME="opencv4"
 PKG_CONFIG_NAME_ALT="opencv"
 PKG_DEB_NAME="libopencv-dev"
@@ -32,14 +33,20 @@ elif [ "$PKGCONFIG_CFLAGS" ] || [ "$PKGCONFIG_LIBS" ]; then
   PKG_CFLAGS=${PKGCONFIG_CFLAGS}
   PKG_LIBS=${PKGCONFIG_LIBS}
 elif [ `uname` = "Darwin" ]; then
-  test ! "$CI" && brew --version 2>/dev/null
-  if [ $? -eq 0 ]; then
-    BREWDIR=`brew --prefix`
-    PKG_CFLAGS="-I$BREWDIR/opt/opencv/include/opencv4"
-    PKG_LIBS="-L$BREWDIR/opt/opencv/lib $PKG_LIBS"
-  else
-    curl -sfL "https://autobrew.github.io/scripts/opencv" > autobrew
-    . ./autobrew
+  # Homebrew's OpenCV, also when another pkg-config (e.g. R's toolchain) comes first in PATH.
+  # Unlike the 'opencv' package, no prebuilt OpenCV is downloaded: ImageFusion needs only
+  # the core and imgproc libraries, no OpenCV data files.
+  BREWDIR=`brew --prefix opencv 2>/dev/null`
+  RECIPEDIR="/opt/R/`uname -m`"
+  if [ -n "$BREWDIR" ] && [ -d "$BREWDIR/include/opencv4" ]; then
+    echo "Using OpenCV from Homebrew: $BREWDIR"
+    PKG_CFLAGS="-I$BREWDIR/include/opencv4"
+    PKG_LIBS="-L$BREWDIR/lib $PKG_LIBS"
+  elif [ -d "$RECIPEDIR/include/opencv4" ]; then
+    # libraries for CRAN's macOS builds (https://mac.r-project.org/bin/)
+    echo "Using OpenCV from $RECIPEDIR"
+    PKG_CFLAGS="-I$RECIPEDIR/include/opencv4"
+    PKG_LIBS="-L$RECIPEDIR/lib $PKG_LIBS"
   fi
 fi
 

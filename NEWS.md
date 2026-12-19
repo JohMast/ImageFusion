@@ -6,6 +6,8 @@
   with 'terra' and passed to the C++ code in memory. The only system requirement left is
   OpenCV (core and imgproc), which is available on CRAN's build machines and through the
   usual package managers (`libopencv-dev`, `opencv-devel`, `brew install opencv`).
+* On macOS, OpenCV is found with pkg-config, in Homebrew or in CRAN's macOS libraries
+  (/opt/R/arm64, /opt/R/x86_64); nothing is downloaded during installation.
 * The build no longer bundles GDAL, PROJ and their dependencies on Windows (previously about
   60 MB of compiled code), and the rgdal-derived `configure.ac` is gone.
 * 'raster' was replaced by 'terra'.

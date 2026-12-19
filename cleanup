@@ -1,4 +1,4 @@
 #!/bin/sh
-rm -f src/Makevars configure.log autobrew
+rm -f src/Makevars configure.log
 rm -f src/*.o src/*/*.o src/*/*/*.o src/*.so src/*.dll
 rm -Rf .deps

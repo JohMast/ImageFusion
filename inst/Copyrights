@@ -29,4 +29,5 @@ License: MIT
 Origin: https://github.com/ropensci/opencv
 Modifications (c) 2026 Johannes Mast:
 - Only the OpenCV core and imgproc modules are required; removed the xfeatures2d checks.
+- No download of a prebuilt OpenCV on macOS (autobrew); Homebrew's OpenCV is used instead.
 - Added the package's own sources and include paths and OpenMP flags.
