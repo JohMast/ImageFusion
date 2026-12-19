@@ -70,8 +70,9 @@ fusion. Combined with the value range options (\code{MASKRANGE_options}).}
 A named list of SpatRasters, one per predicted date (names are the dates; for
 \code{fitfc} with two pairs, \code{"<date>_from_pair_<pair date>"}). If
 \code{output_masks = TRUE}, a list with elements \code{predictions} and \code{masks}.
-Locations that could not be predicted (masked or outside \code{pred_area}) contain undefined
-values; use \code{output_masks} to identify them.
+Masked locations could not be predicted and contain undefined
+values; use \code{output_masks} to identify them. With \code{pred_area}, predictions cover
+only that area.
 }
 \description{
 Fuse high resolution images (e.g. Landsat) and low resolution images (e.g.

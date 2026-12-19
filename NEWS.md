@@ -25,9 +25,11 @@
 
 ## Bug fixes
 
-* Predictions with `pred_area` from `starfm_job()` and `estarfm_job()` are full-size images;
-  version 0.0.3 shifted their georeference by the offset of the prediction area. They now
-  keep the georeference of the high resolution images.
+* Predictions with `pred_area` now cover exactly the prediction area, with the correct
+  georeference, on all platforms. In 0.0.3, builds with OpenMP (usually Windows and Linux)
+  returned a full-size image with undefined values outside the prediction area and a
+  georeference shifted by the offset of the area; builds without OpenMP (usually macOS)
+  returned the area only.
 
 * `imginterp_task()`: if `out_prefix` is an existing folder without a trailing slash, the
   output files are now written into that folder instead of next to it.
@@ -37,8 +39,8 @@
 
 ## Known issues (also in 0.0.3)
 
-* Locations that are masked or outside `pred_area` are not written by the algorithms and
-  contain undefined values. Use `output_masks` to identify them.
+* Masked locations are not written by the algorithms and contain undefined values. Use
+  `output_masks` to identify them.
 * `fitfc_job()` with value range masks (`MASKRANGE_options`) can give different results from
   run to run, also for valid locations: the residuals of masked locations are not initialised
   before they are used by the spatial filtering and residual compensation steps.

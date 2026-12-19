@@ -134,6 +134,16 @@
   if (nzchar(o$template)) {
     tmpl <- .if_rast(o$template)
     full <- c(terra::nrow(tmpl), terra::ncol(tmpl))
+    # Builds with OpenMP run predictions through the Parallelizer, which returns a full size
+    # image with undefined values outside the prediction area; builds without OpenMP (e.g.
+    # macOS) return only the prediction area. Crop, so that all platforms give the same result.
+    if (o$name %in% pred_filenames && !is.null(pred_area) && all(d[1:2] == full) &&
+        any(pred_area[c(4, 3)] != full)) {
+      rows <- pred_area[2] + seq_len(pred_area[4])
+      cols <- pred_area[1] + seq_len(pred_area[3])
+      v <- v[rows, cols, , drop = FALSE]
+      d <- dim(v)
+    }
     if (o$name %in% pred_filenames && !is.null(pred_area) && all(d[1:2] == pred_area[c(4, 3)])) {
       g <- .if_geometry(tmpl, pred_area)
     } else if (all(d[1:2] == full)) {

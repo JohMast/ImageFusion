@@ -40,10 +40,18 @@ test_that("masks are applied and can be returned", {
                unname(terra::values(terra::rast(out))[keep, ]))
 })
 
-test_that("predictions keep the georeference of the high resolution images", {
-  p <- estarfm(landsat[1:2], modis[1:10], c(68, 77), 68:77, 71, pred_area = c(3, 4, 30, 25))
-  expect_equal(as.vector(terra::ext(p[[1]])), as.vector(terra::ext(terra::rast(landsat[1]))))
-  expect_true(terra::same.crs(p[[1]], terra::rast(landsat[1])))
+test_that("predictions with pred_area cover exactly that area, on all platforms", {
+  # with OpenMP the C++ code returns a full size image, without OpenMP only the area
+  tmpl <- terra::rast(landsat[1])
+  window <- terra::ext(terra::xmin(tmpl) + 3 * terra::res(tmpl)[1], terra::xmin(tmpl) + 33 * terra::res(tmpl)[1],
+                       terra::ymax(tmpl) - 29 * terra::res(tmpl)[2], terra::ymax(tmpl) - 4 * terra::res(tmpl)[2])
+  for (alg in list(starfm, estarfm)) {
+    p <- alg(landsat[1:2], modis[1:10], c(68, 77), 68:77, 71, pred_area = c(3, 4, 30, 25))
+    expect_equal(dim(p[[1]])[1:2], c(25, 30))
+    expect_equal(as.vector(terra::ext(p[[1]])), as.vector(window), tolerance = 1e-9)
+    expect_true(terra::same.crs(p[[1]], tmpl))
+    expect_false(anyNA(terra::values(p[[1]])))
+  }
 })
 
 test_that("in-memory SpatRasters work", {
