@@ -1,4 +1,4 @@
-===========================
+==========================
 File: src/include/optionparser.h  src/include/optionparserimpl.h
 Copyright (c) 2012 Matthias S. Benkmann
 License: MIT
@@ -13,48 +13,20 @@ File: src/include/* src/src/* src/utils/*
 Copyright (c) 2016-2020 Hochschule Bochum
 License: BSD-3
 Origin: No public repository
-Modifications (c) 2020 Johannes Mast:
+Modifications (c) 2020-2026 Johannes Mast:
 - Removed or commented code that is not necessary for the implementation in R
 - Removed calls to std::cerr or std::cout with calls to Rcpp::Rcerr or Rcpp::Rcout to comply with cran policy.
-- Adapted to use gdal filesystem functionalities instead of std::filesystem (for portability)
+- Removed GDAL: images are read and written in R with 'terra' and passed to the C++ code in
+  memory (src/include/memio.h, src/src/memio.cpp). GeoInfo, FileFormat and filesystem were
+  reduced to GDAL-free versions with the subset of functionality the package uses.
+- Removed the SPSTFM and STAARCH implementations, which were not exposed in R.
+
 
 ==========================
-
-File: configure.ac sections PROJ and GDAL
-Copyright (C) 2021 Roger Bivand
-License: GPL (>= 2)
-Origin: https://github.com/cran/rgdal
-Modifications (c) 2021 Johannes Mast:
-- Removed sections which are not relevant for ImageFusion
-
-==========================
-
-File: configure.ac section OPENCV
-Copyright (c) 2019 Jeroen Ooms
+Files: configure, cleanup, src/Makevars.win, tools/winlibs.R
+Copyright (c) 2019-2024 Jeroen Ooms
 License: MIT
-Origin: https://github.com/ropensci/opencv/blob/master/configure
-Modifications (c) 2020 Johannes Mast:
-- Removed checks for PKG_TEST_HEADER_XFEATURES2D which is not used in this package.
-
-
-
-==========================
-
-File: configure.ac section OPENMP
-Copyright (C) 2016 - 2021  Dirk Eddelbuettel
-License: GPL-2
-Origin: https://github.com/RcppCore/RcppArmadillo/blob/master/configure.ac
-Modifications (c) 2017 Stackoverflow user hejseb:
-- see https://stackoverflow.com/q/46723854
-Modifications (c) 2020 Johannes Mast:
-- Added openmp_imagefusionflag (commented out, possible use for compatibility with imagefusion code)
-
-
-==========================
-
-Files: include/filesystem.h and src/filesystem.cpp
-Copyright (C) 2019 Marius Appel
-Origin: https://github.com/appelmar/gdalcubes/blob/master/src/filesystem.cpp
-License: MIT
-Modifications (c) 2021 Johannes Mast:
-- Changed the namespace to imagefusion
+Origin: https://github.com/ropensci/opencv
+Modifications (c) 2026 Johannes Mast:
+- Only the OpenCV core and imgproc modules are required; removed the xfeatures2d checks.
+- Added the package's own sources and include paths and OpenMP flags.

@@ -14,7 +14,7 @@
 #' @param hightag (Optional) A string which is used in \code{input_resolutions} to describe the high-resolution images. Default is "high".
 #' @param lowtag (Optional) A string which is used in \code{input_resolutions} to describe the low-resolution images.  Default is "low".
 #' @param MASKIMG_options (Optional) A string containing information for a mask image (8-bit, boolean, i. e. consists of 0 and 255). "For all input images the pixel values at the locations where the mask is 0 is replaced by the mean value." Example: \code{--mask-img=some_image.png}
-#' @param MASKRANGE_options (Optional) Specify one or more intervals for valid values. Locations with invalid values will be masked out. Ranges should be given in the format \code{'[<float>,<float>]'}, \code{'(<float>,<float>)'}, \code{'[<float>,<float>'}, or \code{'<float>,<float>]'}. There are a couple of options:' \itemize{
+#' @param MASKRANGE_options (Optional) Specify one or more intervals for valid values. Locations with invalid values will be masked out. Ranges should be given in the format \code{'[<float>,<float>]'}, \code{'(<float>,<float>)'}, \code{'[<float>,<float>'}, or \code{'<float>,<float>]'}. There are a couple of options:' \describe{
 ##'  \item{"--mask-valid-ranges"}{ Intervals which are marked as valid. Valid ranges can excluded from invalid ranges or vice versa, depending on the order of options.}
 ##'  \item{"--mask-invalid-ranges"}{ Intervals which are marked as invalid. Invalid intervals can be excluded from valid ranges or vice versa, depending on the order of options.}
 ##'  \item{"--mask-high-res-valid-ranges"}{ This is the same as --mask-valid-ranges, but is applied only for the high resolution images.}
@@ -30,7 +30,6 @@
 #' @references Wang, Qunming, and Peter M. Atkinson. "Spatio-temporal fusion for daily Sentinel-2 images." Remote Sensing of Environment 204 (2018): 31-42.
 #' @return Nothing. Output files are written to disk. The Geoinformation for the output images is adopted from the first input pair images.
 #' @export
-#' @importFrom raster stack
 #' @importFrom assertthat assert_that 
 #' @author Christof Kaufmann (C++)
 #' @author Johannes Mast (R)
@@ -38,7 +37,7 @@
 #' @examples  
 #' # Load required libraries
 #' library(ImageFusion)
-#' library(raster)
+#' library(terra)
 #' # Get filesnames of high resolution images
 #' landsat <- list.files(
 #'   system.file("landsat/filled",
@@ -91,21 +90,21 @@ fitfc_job <- function(input_filenames,input_resolutions,input_dates,pred_dates,p
   # TO DO: MAKE SURE THAT THE SPECIFIED IMAGE COORDINATES FIT INTO THE BOUNDING BOX
   # TO DO: ADD AN OPTION TO USE GEOCOORDINATES
   #Use the first image as a template #TO DO: MAY MAKE MORE SENSE TO USE THE FIRST LOW-ONLY IMAGE AS TEMPLATE
-  template <- raster::stack(input_filenames[1])
+  template <- .if_rast(input_filenames[1])
   #If a bbox was provided, check it for plausibility and pass it on 
   if(!missing(pred_area)){
     assert_that(
       length(pred_area)==4,
       class(pred_area)=="numeric",
-      pred_area[1]+pred_area[3]<=template@ncols,
-      pred_area[2]+pred_area[4]<=template@nrows
+      pred_area[1]+pred_area[3]<=terra::ncol(template),
+      pred_area[2]+pred_area[4]<=terra::nrow(template)
     )
     pred_area_c <- pred_area
     
   }else{
     print("No Prediction Area specified. Predicting entire extent of:")
-    print(template[[1]]@file@name)
-    pred_area_c <- c(0,0,template@ncols,template@nrows)
+    print(input_filenames[1])
+    pred_area_c <- c(0,0,terra::ncol(template),terra::nrow(template))
     #pred_area_c <- template@extent[c(1,3,2,4)]  #Geocoordinates
   }
   
@@ -163,6 +162,9 @@ fitfc_job <- function(input_filenames,input_resolutions,input_dates,pred_dates,p
   if(!missing(MASKIMG_options)){
     assert_that(class(MASKIMG_options)=="character")
     MASKIMG_options_c <- MASKIMG_options
+    # On Windows, file names in the option string usually contain backslashes, which the C++
+    # option parser would drop as escape characters. Windows accepts forward slashes.
+    if (.Platform$OS.type == "windows") MASKIMG_options_c <- .if_slashes(MASKIMG_options_c)
   }else{
     MASKIMG_options_c <- ""
   }

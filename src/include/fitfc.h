@@ -4,7 +4,8 @@
 #include "fitfc_options.h"
 #include <cmath>
 #include <iostream>
-#include <opencv2/opencv.hpp>
+#include <opencv2/core.hpp>
+#include <opencv2/imgproc.hpp>
 
 #ifdef _OPENMP
     #include "parallelizer.h"

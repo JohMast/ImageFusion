@@ -61,9 +61,9 @@
 #' 
 #' Some arguments require inputs in a specific format.
 #' \itemize{
-#' \item{starfm: STARFM stands for spatial and temporal adaptive reflectance fusion model. It requires a relatively low amount of computation time for prediction. Supports singlepair and doublepair modes. See \link[ImageFusion]{starfm_job}.}
-#' \item{estarfm: ESTARFM stands for enhanced spatial and temporal adaptive reflectance fusion model so it claims to be an enhanced STARFM. It can yield better results in some situations. Only supports doublepair mode. See \link[ImageFusion]{estarfm_job}.}
-#' \item{fitfc: Fit-FC is a three-step method consisting of regression model fitting (RM fitting), spatial filtering (SF) and residual compensation (RC). It requires a relatively low amount of computation time for prediction. Supports singlepair or a pseudo-doublepair mode(For predictions between two pair dates, predictions will be done twice, once for each of the pair dates). See \link[ImageFusion]{fitfc_job}. This is the default algorithm.}
+#' \item starfm: STARFM stands for spatial and temporal adaptive reflectance fusion model. It requires a relatively low amount of computation time for prediction. Supports singlepair and doublepair modes. See \link[ImageFusion]{starfm_job}.
+#' \item estarfm: ESTARFM stands for enhanced spatial and temporal adaptive reflectance fusion model so it claims to be an enhanced STARFM. It can yield better results in some situations. Only supports doublepair mode. See \link[ImageFusion]{estarfm_job}.
+#' \item fitfc: Fit-FC is a three-step method consisting of regression model fitting (RM fitting), spatial filtering (SF) and residual compensation (RC). It requires a relatively low amount of computation time for prediction. Supports singlepair or a pseudo-doublepair mode(For predictions between two pair dates, predictions will be done twice, once for each of the pair dates). See \link[ImageFusion]{fitfc_job}. This is the default algorithm.
 #' } 
 #'  \itemize{
 #'  \item \code{<num-list>} must be lists of integer vectors. Example: \code{list(c(1,3,3,7),c(4,2))} 
@@ -74,7 +74,7 @@
 #' @examples 
 #' # Load required libraries
 #' library(ImageFusion)
-#' library(raster)
+#' library(terra)
 #' # Get filesnames of images with gaps
 #' landsat_with_gaps <- list.files(system.file("landsat/unfilled",
 #'                                             package = "ImageFusion"),
@@ -92,8 +92,8 @@
 #' # Get filenames of interpolated images
 #' landsat_without_gaps <- list.files(out_dir,pattern = ".tif$",full.names = TRUE)
 #' # Count the number of NAs before and after the interpolation
-#' sum(is.na(getValues(stack(landsat_with_gaps[2]))))
-#' sum(is.na(getValues(stack(landsat_without_gaps[2]))))
+#' sum(is.na(values(rast(landsat_with_gaps[2]))))
+#' sum(is.na(values(rast(landsat_without_gaps[2]))))
 #' # remove the output directory
 #' unlink(out_dir,recursive = TRUE)
 #' 
@@ -130,6 +130,18 @@ imginterp_task <- function(filenames,
                            mask_valid_ranges=NULL,
                            mask_invalid_ranges=NULL,
                            verbose=FALSE){
+
+  # These end up in an option string for the C++ code, whose parser treats backslashes as
+  # escape characters. Windows accepts forward slashes, so convert Windows paths.
+  filenames <- .if_slashes(filenames)
+  ql_filenames <- .if_slashes(ql_filenames)
+  mask_filenames <- .if_slashes(mask_filenames)
+  out_prefix <- .if_slashes(out_prefix)
+  # out_prefix is prepended to the file names. If it names an existing folder, the files belong
+  # in that folder, not next to it.
+  if (!is.null(out_prefix) && dir.exists(out_prefix) && !grepl("/$", out_prefix))
+    out_prefix <- paste0(out_prefix, "/")
+  stats_filename <- .if_slashes(stats_filename)
 
   #combine the filenames and dates into image strings
   string_imgargs <- paste0(" --img='-f ",filenames," -d ",dates)

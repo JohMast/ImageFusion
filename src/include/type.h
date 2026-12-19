@@ -4,8 +4,8 @@
 #include <type_traits>
 #include <array>
 
-#include <gdal.h>
-#include <opencv2/opencv.hpp>
+#include <opencv2/core.hpp>
+#include <opencv2/imgproc.hpp>
 #include <boost/exception/error_info.hpp>
 
 #include "exceptions.h"
@@ -128,7 +128,7 @@ namespace imagefusion {
  *
  * @see getChannels(Type full), getBaseType(Type full), getFullType(Type base, uint8_t channels),
  * isIntegerType(Type t), DataType, toFullType(int ocvt), toCVType(Type t),
- * toBaseType(GDALDataType t), toGDALDepth(Type t)
+ *
  *
  * \ingroup typegrp
  */
@@ -538,49 +538,6 @@ inline std::ostream& operator<<(std::ostream& out, Type const& t) {
 
 
 /**
- * @brief Convert base type of a @ref Type to a GDALDepth
- * @param t is the base or full type (of which the base type is used then) to be converted.
- *
- * @return for the argument `t`, which has the base type shown in the following table in the first
- * column, the value shown in the second column:
- * `getBaseType(t)` |   =>  | `toGDALDepth(t)`
- * ---------------- | :---: | ----------------
- * Type::uint8      | gives | GDT_Byte
- * Type::int8       | gives | GDT_Byte
- * Type::uint16     | gives | GDT_UInt16
- * Type::int16      | gives | GDT_Int16
- * Type::int32      | gives | GDT_Int32
- * Type::float32    | gives | GDT_Float32
- * Type::float64    | gives | GDT_Float64
- *
- * Note that there is only one 8 bit GDAL type, which actually is unsigned.
- *
- * \ingroup typegrp
- */
-inline GDALDataType toGDALDepth(Type t) {
-    uint8_t base = static_cast<uint8_t>(t) % type_channel_diff;
-    switch (base) {
-    case static_cast<uint8_t>(Type::uint8):
-    case static_cast<uint8_t>(Type::int8):
-        return GDT_Byte;
-    case static_cast<uint8_t>(Type::uint16):
-        return GDT_UInt16;
-    case static_cast<uint8_t>(Type::int16):
-        return GDT_Int16;
-    case static_cast<uint8_t>(Type::int32):
-        return GDT_Int32;
-    case static_cast<uint8_t>(Type::float32):
-        return GDT_Float32;
-    case static_cast<uint8_t>(Type::float64):
-        return GDT_Float64;
-    }
-    using std::to_string;
-    IF_THROW_EXCEPTION(logic_error("You forgot to check the type " + to_string(t) + " here."))
-            << errinfo_image_type(t);
-    return GDT_Unknown;
-}
-
-/**
  * @brief Convert @ref Type to an equivalent OpenCV type
  * @param t is the full type to be converted.
  * @return the OpenCV equivalent type of `t`, like `toCVType(Type::uint16x2) == CV_16UC2`
@@ -655,49 +612,6 @@ inline Type toFullType(int ocvt) {
 }
 
 
-/**
- * @brief Convert GDAL depth to imagefusion base type
- * @param t is the depth to be converted.
- * @return the base type corresponding to the given GDAL depth as shown in the following table
- * `t`           |   =>  | `toBaseType(t)`
- * ------------- | :---: | ----------------
- * `GDT_Byte`    | gives | Type::uint8
- * `GDT_UInt16`  | gives | Type::uint16
- * `GDT_Int16`   | gives | Type::int16
- * `GDT_Int32`   | gives | Type::int32
- * `GDT_Float32` | gives | Type::float32
- * `GDT_Float64` | gives | Type::float64
- *
- * Note, in GDAL there is no signed 8 bit type.
- *
- * \ingroup typegrp
- *
- * @throws image_type_error for
- * [GDALDataTypes](http://www.gdal.org/gdal_8h.html#a22e22ce0a55036a96f652765793fb7a4) not listed
- * in the table above, like `GDT_UInt32` or complex types.
- */
-inline Type toBaseType(GDALDataType t) {
-    switch (t) {
-    case GDT_Unknown:
-        return Type::invalid;
-    case GDT_Byte:
-        return Type::uint8;
-    case GDT_UInt16:
-        return Type::uint16;
-    case GDT_Int16:
-        return Type::int16;
-    case GDT_Int32:
-        return Type::int32;
-    case GDT_Float32:
-        return Type::float32;
-    case GDT_Float64:
-        return Type::float64;
-    default:
-        using std::to_string;
-        IF_THROW_EXCEPTION(image_type_error(std::string("The GDAL type ") + GDALGetDataTypeName(t) + " (" + to_string(t) + ") is not compatible with imagefusion."));
-        return Type::invalid;
-    }
-}
 
 
 /**

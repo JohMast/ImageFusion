@@ -1,24 +1,45 @@
 Package: ImageFusion
 Type: Package
 Title: Temporal Fusion of Raster Images
-Version: 0.0.3
-Date: 2022-10-31
+Version: 0.1.0
+Date: 2026-12-19
 Authors@R: c(
     person("Christof", "Kaufmann", email = "christof.kaufmann@hs-bochum.de", role = c("aut","cph"),comment=c("Author of included imagefusion C++ code", ORCID = "0000-0002-0191-3341")),
-    person("Johannes", "Mast", email = "johannes.mast@stud-mail.uni-wuerzburg.de", role = c("aut", "cre","cph"),comment = c("Author of R code and wrappers", ORCID = "0000-0001-6595-5834")),
+    person("Johannes", "Mast", email = "johannes.mast@dlr.de", role = c("aut", "cre","cph"),comment = c("Author of R code and wrappers", ORCID = "0000-0001-6595-5834")),
     person("Thorsten", "Dahms", email = "thorsten.dahms@uni-wuerzburg.de", role = "sad",comment = c(ORCID = "0000-0002-7073-5075")),
     person("Jakob", "Schwalb-Willmann", email = "movevis@schwalb-willmann.de", role = "sad",comment = c(ORCID = "0000-0003-2665-1509")),
     person("Dinesh", "Kumar Babu", email = "dinesh.kumar-babu@adwaiseo.eu", role = "ctb"),
     person("Hochschule Bochum", role="cph"))
-Description: Temporal fusion of raster image time series. Provides implementation of various fusion algorithms in C++.
+Description: Temporal fusion of raster image time series. Provides C++
+    implementations of the fusion algorithms STARFM (Gao et al. 2006
+    <doi:10.1109/TGRS.2006.872081>), ESTARFM (Zhu et al. 2010
+    <doi:10.1016/j.rse.2010.05.032>) and Fit-FC (Wang and Atkinson 2018
+    <doi:10.1016/j.rse.2017.10.046>), and a utility for the linear interpolation
+    of gaps in image time series. Works with 'terra' SpatRaster objects or files.
 License: BSD_3_clause + file LICENSE
 Copyright: file inst/Copyrights
-Imports: Rcpp (>= 1.0.2), raster, parallel, ggplot2, assertthat, dplyr, magrittr
-LinkingTo: Rcpp, RcppArmadillo, BH
+Imports:
+    Rcpp (>= 1.0.2),
+    terra (>= 1.7-0),
+    parallel,
+    ggplot2,
+    assertthat,
+    dplyr,
+    magrittr,
+    tools,
+    utils
+LinkingTo:
+    Rcpp,
+    BH
+Suggests:
+    testthat (>= 3.0.0)
 Depends: R (>= 4.0)
 Encoding: UTF-8
-RoxygenNote: 7.1.1
-SystemRequirements: C++17 GDAL OPENCV PROJ
+RoxygenNote: 7.3.1
+SystemRequirements: C++17, OpenCV (>= 3.4): libopencv-dev (deb), opencv-devel (rpm), opencv (brew)
 NeedsCompilation: yes
 Roxygen: list(markdown=TRUE)
 Language: en-US
+Config/testthat/edition: 3
+URL: https://github.com/JohMast/ImageFusion
+BugReports: https://github.com/JohMast/ImageFusion/issues

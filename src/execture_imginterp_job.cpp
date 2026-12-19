@@ -5,6 +5,7 @@
 
 #include "optionparser.h"
 #include "geoinfo.h"
+#include "memio.h"
 #include "multiresimages.h"
 #include "utils_common.h"
 #include "fileformat.h"
@@ -100,13 +101,16 @@ std::vector<Descriptor> usage{
 
 
 //===========================================imginterp=================================
-// [[Rcpp::export]]
-void execute_imginterp_job_cpp(
+// [[Rcpp::export(name = ".cpp_imginterp_job")]]
+List execute_imginterp_job_cpp(
+    List inputs,
     bool verbose,
     const std::string& input_string){
 
   //So it begins
   using namespace imagefusion;
+  // images are read from / written to memory (see memio.h); R handles the files with terra
+  memio::Session session(inputs);
   if(verbose) Rcout << "Starting imginterp job" << std::endl;;
   // collect arguments for images, quality layers and masks
   imagefusion::option::OptionParser options(usage);
@@ -555,4 +559,5 @@ void execute_imginterp_job_cpp(
   
   
   if(verbose) Rcout << "Ending Process" << std::endl;
-  }//end function
+    return session.collectOutputs();
+}

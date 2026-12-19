@@ -136,9 +136,9 @@ This results in the following states (other bits are 0):
 
 Some arguments require inputs in a specific format.
 \itemize{
-\item{starfm: STARFM stands for spatial and temporal adaptive reflectance fusion model. It requires a relatively low amount of computation time for prediction. Supports singlepair and doublepair modes. See \link[ImageFusion]{starfm_job}.}
-\item{estarfm: ESTARFM stands for enhanced spatial and temporal adaptive reflectance fusion model so it claims to be an enhanced STARFM. It can yield better results in some situations. Only supports doublepair mode. See \link[ImageFusion]{estarfm_job}.}
-\item{fitfc: Fit-FC is a three-step method consisting of regression model fitting (RM fitting), spatial filtering (SF) and residual compensation (RC). It requires a relatively low amount of computation time for prediction. Supports singlepair or a pseudo-doublepair mode(For predictions between two pair dates, predictions will be done twice, once for each of the pair dates). See \link[ImageFusion]{fitfc_job}. This is the default algorithm.}
+\item starfm: STARFM stands for spatial and temporal adaptive reflectance fusion model. It requires a relatively low amount of computation time for prediction. Supports singlepair and doublepair modes. See \link[ImageFusion]{starfm_job}.
+\item estarfm: ESTARFM stands for enhanced spatial and temporal adaptive reflectance fusion model so it claims to be an enhanced STARFM. It can yield better results in some situations. Only supports doublepair mode. See \link[ImageFusion]{estarfm_job}.
+\item fitfc: Fit-FC is a three-step method consisting of regression model fitting (RM fitting), spatial filtering (SF) and residual compensation (RC). It requires a relatively low amount of computation time for prediction. Supports singlepair or a pseudo-doublepair mode(For predictions between two pair dates, predictions will be done twice, once for each of the pair dates). See \link[ImageFusion]{fitfc_job}. This is the default algorithm.
 }
 \itemize{
 \item \code{<num-list>} must be lists of integer vectors. Example: \code{list(c(1,3,3,7),c(4,2))}
@@ -149,7 +149,7 @@ Some arguments require inputs in a specific format.
 \examples{
 # Load required libraries
 library(ImageFusion)
-library(raster)
+library(terra)
 # Get filesnames of images with gaps
 landsat_with_gaps <- list.files(system.file("landsat/unfilled",
                                             package = "ImageFusion"),
@@ -167,8 +167,8 @@ imginterp_task(filenames = landsat_with_gaps,
 # Get filenames of interpolated images
 landsat_without_gaps <- list.files(out_dir,pattern = ".tif$",full.names = TRUE)
 # Count the number of NAs before and after the interpolation
-sum(is.na(getValues(stack(landsat_with_gaps[2]))))
-sum(is.na(getValues(stack(landsat_without_gaps[2]))))
+sum(is.na(values(rast(landsat_with_gaps[2]))))
+sum(is.na(values(rast(landsat_without_gaps[2]))))
 # remove the output directory
 unlink(out_dir,recursive = TRUE)
 

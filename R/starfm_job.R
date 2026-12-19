@@ -18,7 +18,7 @@
 #' @param hightag (Optional) A string which is used in \code{input_resolutions} to describe the high-resolution images. Default is "high".
 #' @param lowtag (Optional) A string which is used in \code{input_resolutions} to describe the low-resolution images.  Default is "low".
 #' @param MASKIMG_options (Optional) A string containing information for a mask image (8-bit, boolean, i. e. consists of 0 and 255). "For all input images the pixel values at the locations where the mask is 0 is replaced by the mean value." Example: \code{--mask-img=some_image.png}
-#' @param MASKRANGE_options (Optional) Specify one or more intervals for valid values. Locations with invalid values will be masked out. Ranges should be given in the format \code{'[<float>,<float>]'}, \code{'(<float>,<float>)'}, \code{'[<float>,<float>'} or \code{'<float>,<float>]'}. There are a couple of options:' \itemize{
+#' @param MASKRANGE_options (Optional) Specify one or more intervals for valid values. Locations with invalid values will be masked out. Ranges should be given in the format \code{'[<float>,<float>]'}, \code{'(<float>,<float>)'}, \code{'[<float>,<float>'} or \code{'<float>,<float>]'}. There are a couple of options: \describe{
 ##'  \item{"--mask-valid-ranges"}{ Intervals which are marked as valid. Valid ranges can excluded from invalid ranges or vice versa, depending on the order of options.}
 ##'  \item{"--mask-invalid-ranges"}{ Intervals which are marked as invalid. Invalid intervals can be excluded from valid ranges or vice versa, depending on the order of options.}
 ##'  \item{"--mask-high-res-valid-ranges"}{ This is the same as --mask-valid-ranges, but is applied only for the high resolution images.}
@@ -36,22 +36,21 @@
 #' @references Gao, Feng, et al. "On the blending of the Landsat and MODIS surface reflectance: Predicting daily Landsat surface reflectance." IEEE Transactions on Geoscience and Remote sensing 44.8 (2006): 2207-2218.
 #' @return Nothing. Output files are written to disk. The Geoinformation for the output images is adopted from the first input pair images.
 #' @export
-#' @importFrom raster stack dataType
 #' @importFrom assertthat assert_that 
 #' @author Christof Kaufmann (C++)
 #' @author Johannes Mast (R)
 #' @details Executes the STARFM algorithm to create a number of synthetic high-resolution images from either two pairs (double pair mode) or one pair (single pair mode) of matching high- and low-resolution images. Assumes that the input images already have matching size. See the original paper for details. \itemize{
-##'  \item{  For the weighting (10) states: \eqn{C = S T D}  but we use  \eqn{C = (S+1)(T+1)D}, according to the reference implementation. With \code{logscale_factor}, the weighting formula can be changed to \eqn{C = ln{(Sb+2)}ln{(Tb+1)D}}}
-##'  \item{ In addition to the temporal uncertainty \eqn{\sigma_t} (see \code{temporal_uncertainty}) and the spectral uncertainty\eqn{ \sigma_s} (see \code{spectral_uncertainty}) there will be used a *combined uncertainty* \eqn{\sigma_c := \sqrt{\sigma_t^2 + \sigma_s^2} }. This will be used in the candidate weighting: If \eqn{(S + 1) \, (T + 1) < \sigma_c }, then \eqn{C = 1 } instead of the formula above.}
-##'  \item{Considering candidate weighting again, there is an option \code{use_tempdiff_for_weights} to not use the temporal difference for the weighting (also not for the combined uncertainty check above), i. e. T = 0 then. This is also the default behavior.}{ }
-##'  \item{The basic assumption of the original paper that with zero spectral or temporal difference the central pixel will be chosen is wrong since there might be multiple pixels with zero difference within one window. Also due to the addition of 1 to the spectral and temporal differences, the weight will not increase so dramatically from a zero difference. However, these assumptions can be enforced with \code{do_copy_on_zero_diff}, which is the default behavior.}{ }
-##'  \item{The paper states that a good candidate should satisfy (15) and (16). This can be set with use_strict_filtering, which is by default used. However the other behavior, that a candidate should fulfill (15) or (16), as in the reference implementation, can be also be selected with that option.}
-##'  \item{The paper uses max in (15) and (16), which would choose the largest spectral and temporal difference from all input pairs (only one or two are possible). Since this should filter out bad candidates, we believe this is a mistake and should be min instead of max, like it is done in the reference implementation. So this implementation uses min here.}
+##'  \item For the weighting (10) states: \eqn{C = S T D}  but we use  \eqn{C = (S+1)(T+1)D}, according to the reference implementation. With \code{logscale_factor}, the weighting formula can be changed to \eqn{C = ln{(Sb+2)}ln{(Tb+1)D}}
+##'  \item In addition to the temporal uncertainty \eqn{\sigma_t} (see \code{temporal_uncertainty}) and the spectral uncertainty\eqn{ \sigma_s} (see \code{spectral_uncertainty}) there will be used a *combined uncertainty* \eqn{\sigma_c := \sqrt{\sigma_t^2 + \sigma_s^2} }. This will be used in the candidate weighting: If \eqn{(S + 1) \, (T + 1) < \sigma_c }, then \eqn{C = 1 } instead of the formula above.
+##'  \item Considering candidate weighting again, there is an option \code{use_tempdiff_for_weights} to not use the temporal difference for the weighting (also not for the combined uncertainty check above), i. e. T = 0 then. This is also the default behavior.
+##'  \item The basic assumption of the original paper that with zero spectral or temporal difference the central pixel will be chosen is wrong since there might be multiple pixels with zero difference within one window. Also due to the addition of 1 to the spectral and temporal differences, the weight will not increase so dramatically from a zero difference. However, these assumptions can be enforced with \code{do_copy_on_zero_diff}, which is the default behavior.
+##'  \item The paper states that a good candidate should satisfy (15) and (16). This can be set with use_strict_filtering, which is by default used. However the other behavior, that a candidate should fulfill (15) or (16), as in the reference implementation, can be also be selected with that option.
+##'  \item The paper uses max in (15) and (16), which would choose the largest spectral and temporal difference from all input pairs (only one or two are possible). Since this should filter out bad candidates, we believe this is a mistake and should be min instead of max, like it is done in the reference implementation. So this implementation uses min here.
 ##' }
 #' @examples 
 #' # Load required libraries
 #' library(ImageFusion)
-#' library(raster)
+#' library(terra)
 #' # Get filesnames of high resolution images
 #' landsat <- list.files(
 #'   system.file("landsat/filled",
@@ -99,21 +98,21 @@ starfm_job <- function(input_filenames,input_resolutions,input_dates,pred_dates,
   #### pred_area ####
   # check pred area.
   # if not provided by user, set pred area to max image size of first image
-  template <- raster::stack(input_filenames[1])
+  template <- .if_rast(input_filenames[1])
   #If a bbox was provided, check it for plausibility and pass it on 
   if(!missing(pred_area)){
     assert_that(
       length(pred_area)==4,
       class(pred_area)=="numeric",
-      pred_area[1]+pred_area[3]<=template@ncols,
-      pred_area[2]+pred_area[4]<=template@nrows
+      pred_area[1]+pred_area[3]<=terra::ncol(template),
+      pred_area[2]+pred_area[4]<=terra::nrow(template)
     )
     pred_area_c <- pred_area
     
   }else{
     print("No Prediction Area specified. Predicting entire extent of:")
-    print(template[[1]]@file@name)
-    pred_area_c <- c(0,0,template@ncols,template@nrows)
+    print(input_filenames[1])
+    pred_area_c <- c(0,0,terra::ncol(template),terra::nrow(template))
     #pred_area_c <- template@extent[c(1,3,2,4)]  #Geocoordinates
   }
   
@@ -183,7 +182,7 @@ starfm_job <- function(input_filenames,input_resolutions,input_dates,pred_dates,
     assert_that(class(spectral_uncertainty)=="numeric")
     spectral_uncertainty_c <- spectral_uncertainty
   }else{
-    template_dataType <- dataType(template[[1]])
+    template_dataType <- .if_datatype(template)
     if(template_dataType=="INT1U" | template_dataType=="INT1S"){
       spectral_uncertainty_c <- 1
     }else{
@@ -195,7 +194,7 @@ starfm_job <- function(input_filenames,input_resolutions,input_dates,pred_dates,
     assert_that(class(temporal_uncertainty)=="numeric")
     temporal_uncertainty_c <- temporal_uncertainty
   }else{
-    template_dataType <- dataType(template[[1]])
+    template_dataType <- .if_datatype(template)
     if(template_dataType=="INT1U" | template_dataType=="INT1S"){
       temporal_uncertainty_c <- 1
     }else{
@@ -246,6 +245,9 @@ starfm_job <- function(input_filenames,input_resolutions,input_dates,pred_dates,
   if(!missing(MASKIMG_options)){
     assert_that(class(MASKIMG_options)=="character")
     MASKIMG_options_c <- MASKIMG_options
+    # On Windows, file names in the option string usually contain backslashes, which the C++
+    # option parser would drop as escape characters. Windows accepts forward slashes.
+    if (.Platform$OS.type == "windows") MASKIMG_options_c <- .if_slashes(MASKIMG_options_c)
   }else{
     MASKIMG_options_c <- ""
   }
