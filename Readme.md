@@ -106,7 +106,7 @@ imginterp_task(filenames = list_of_input_images,dates = c(68,77,93,100))
 
 ### File Handling
 
-All functions in `ImageFusion`operate from disk to disk - Input images are read using [GDAL](https://gdal.org/drivers/raster/index.html) and output images are written into an output directory on disk. Note that the input images must be matching in spatial extent and resolution. We recommend to use [getSpatialData](https://github.com/16EAGLE/getSpatialData) package for automatized data download and the [raster](https://cran.r-project.org/web/packages/raster/index.html) package or [GDAL](https://gdal.org) for the preprocessing.
+The `*_job()` and `*_task()` functions operate from disk to disk: input images are read with [terra](https://rspatial.org/) and output images are written into an output directory on disk. `starfm()`, `estarfm()`, `fitfc()` and `imginterp()` work with SpatRaster objects instead. Note that the input images must be matching in spatial extent and resolution. We recommend the [getSpatialData](https://github.com/16EAGLE/getSpatialData) package for automated data download and [terra](https://rspatial.org/) for the preprocessing.
 
 ## Performance
 

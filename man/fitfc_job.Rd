@@ -34,7 +34,7 @@ fitfc_job(
 
 \item{pred_dates}{An integer vector  containing the dates for which images should be predicted.}
 
-\item{pred_filenames}{A string vector containing the filenames for the predicted images. Must match \code{pred_dates} in length and order. Must include an extension relating to one of the \href{https://gdal.org/drivers/raster/index.html}{drivers supported by GDAL}, such as ".tif".}
+\item{pred_filenames}{A string vector containing the filenames for the predicted images. Must match \code{pred_dates} in length and order. Must end in the file extension of a raster format, such as ".tif" (files are written with 'terra').}
 
 \item{pred_area}{(Optional) An integer vector containing parameters in image coordinates for a bounding box which specifies the prediction area. The prediction will only be done in this area. (x_min, y_min, width, height). By default will use the entire area of the first input image.}
 
